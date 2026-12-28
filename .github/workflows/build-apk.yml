@@ -18,7 +18,7 @@ permissions:
 env:
   EXPORT_NAME: AR_Tactical_FPS
   GODOT_VERSION: "4.3"
-  SOURCE_ARCHIVE: "https://drive.usercontent.google.com/download?id=1xh6XMwHYkwOiAU2tEzEumo_ISwLWvkC7&export=download&confirm=t"
+  SOURCE_ARCHIVE: "https://drive.usercontent.google.com/download?id=1AAwDbslVTOY_Fac7L6c68_Xu82O0YPcD&export=download&confirm=t"
 
 jobs:
   build-apk:
