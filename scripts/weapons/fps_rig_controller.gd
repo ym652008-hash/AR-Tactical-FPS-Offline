@@ -12,10 +12,10 @@ const ACCESSORY_DIR := "res://assets/models/weapons/Accessories/"
 const SUPPRESSOR_MODEL := ACCESSORY_DIR + "Silencer_1.obj"
 
 ## Resting place of the weapon in camera space (reference image 1 framing).
-const MOUNT_POSITION := Vector3(0.13, -0.15, -0.52)
-const SHOULDER_RIGHT := Vector3(0.30, -0.46, 0.03)
-const SHOULDER_LEFT := Vector3(0.03, -0.42, -0.16)
-const MOUNT_ROTATION_DEG := Vector3(0.0, 0.0, 0.0)
+const MOUNT_POSITION := Vector3(0.30, -0.085, -0.38)
+const SHOULDER_RIGHT := Vector3(0.54, -0.46, 0.08)
+const SHOULDER_LEFT := Vector3(0.20, -0.44, -0.16)
+const MOUNT_ROTATION_DEG := Vector3(-1.0, 15.0, 0.0)
 
 const TARGET_LENGTH := {
 	"PISTOL": 0.22,
@@ -44,6 +44,7 @@ var _laser_root: Node3D = null
 var _laser_beam: MeshInstance3D = null
 var _arms_instance: Node3D = null
 var _skeleton: Skeleton3D = null
+var _hand_attachment: BoneAttachment3D = null
 var _right_hand_bone: int = -1
 var _left_hand_bone: int = -1
 var _right_arm_bones: Array[int] = []
@@ -95,12 +96,27 @@ func _build_arms() -> void:
 	_right_shoulder_bone = _find_bone(["Arm_1.R"])
 	_left_shoulder_bone = _find_bone(["Arm_1.L"])
 
+	_attach_weapon_to_hand()
 	_darken_arm_materials()
 	_arms_instance.rotation_degrees = Vector3.ZERO
 	_arms_instance.position = Vector3.ZERO
 	_arms_instance.scale = Vector3.ONE
 	_place_arms_on_weapon()
 	_aim_arms()
+
+
+## The weapon mount is parented under a BoneAttachment3D bound to the right
+## hand bone, so the gun rides the hand like the reference setup asks for.
+func _attach_weapon_to_hand() -> void:
+	if _skeleton == null or _right_hand_bone < 0 or weapon_mount == null:
+		return
+	if _hand_attachment != null and is_instance_valid(_hand_attachment):
+		return
+	_hand_attachment = BoneAttachment3D.new()
+	_hand_attachment.name = "RightHandAttachment"
+	_hand_attachment.bone_name = _skeleton.get_bone_name(_right_hand_bone)
+	_skeleton.add_child(_hand_attachment)
+	weapon_mount.reparent(_hand_attachment, true)
 
 
 ## Scales the armature so each arm is just long enough to reach from its
@@ -161,12 +177,19 @@ func _aim_arm(shoulder_bone: int, hand_bone: int, target_rig_space: Vector3) -> 
 		_skeleton.set_bone_pose_rotation(shoulder_bone, pose)
 
 
+## The mount's rest pose in rig space. The weapon node itself lives under the
+## right-hand bone, so its local transform is hand relative and cannot be used
+## as a world reference for the hands.
+func base_mount_pose() -> Transform3D:
+	return Transform3D(Basis.from_euler(MOUNT_ROTATION_DEG * (PI / 180.0)), MOUNT_POSITION)
+
+
 func grip_position() -> Vector3:
-	return MOUNT_POSITION + Vector3(0.0, -0.03, 0.12)
+	return base_mount_pose() * Vector3(0.02, -0.055, 0.13)
 
 
 func foregrip_position() -> Vector3:
-	return MOUNT_POSITION + Vector3(0.0, -0.02, -_weapon_length * 0.30)
+	return base_mount_pose() * Vector3(0.0, -0.045, -_weapon_length * 0.30)
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:
@@ -211,14 +234,18 @@ func _darken_arm_materials() -> void:
 		var mi := child as MeshInstance3D
 		if mi == null or mi.mesh == null:
 			continue
-		for i in mi.mesh.get_surface_count():
-			var source := mi.mesh.surface_get_material(i)
+		var local := mi.mesh.duplicate() as Mesh
+		if local == null:
+			continue
+		for i in local.get_surface_count():
+			var source := local.surface_get_material(i)
 			if source is StandardMaterial3D:
 				var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
 				var c := mat.albedo_color
 				mat.albedo_color = Color(c.r * 0.62, c.g * 0.58, c.b * 0.55, c.a)
 				mat.roughness = 0.85
-				mi.set_surface_override_material(i, mat)
+				local.surface_set_material(i, mat)
+		mi.mesh = local
 
 
 # ----------------------------------------------------------------- weapon --
@@ -255,15 +282,21 @@ func load_weapon(weapon: WeaponResource) -> void:
 ## The scanned guns are almost black; a gentle lift keeps the shape readable
 ## against a bright camera feed without changing the design.
 func _lift_materials(instance: MeshInstance3D, mesh: Mesh) -> void:
-	for i in mesh.get_surface_count():
-		var source := mesh.surface_get_material(i)
+	# Work on a private copy of the mesh so the cached resource keeps its
+	# original (near black) materials and every load lifts exactly once.
+	var local := mesh.duplicate() as Mesh
+	if local == null:
+		return
+	for i in local.get_surface_count():
+		var source := local.surface_get_material(i)
 		if source is StandardMaterial3D:
 			var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
 			var c := mat.albedo_color
 			mat.albedo_color = Color(minf(c.r * 2.6 + 0.02, 1.0), minf(c.g * 2.6 + 0.02, 1.0), minf(c.b * 2.6 + 0.02, 1.0), c.a)
 			mat.metallic = 0.45
 			mat.roughness = 0.6
-			instance.set_surface_override_material(i, mat)
+			local.surface_set_material(i, mat)
+	instance.mesh = local
 
 
 func _unload_weapon() -> void:
@@ -384,10 +417,15 @@ func _process(delta: float) -> void:
 	_sway = _sway.lerp(Vector3.ZERO, clampf(delta * 10.0, 0.0, 1.0))
 	_sway_rot = _sway_rot.lerp(Vector3.ZERO, clampf(delta * 10.0, 0.0, 1.0))
 
-	weapon_mount.position = MOUNT_POSITION + breath_offset + _recoil + target_sway \
-		+ Vector3(0.0, _reload_lift, 0.0)
-	weapon_mount.rotation_degrees = MOUNT_ROTATION_DEG + breath_rot + _recoil_rot \
+	var mount_deg: Vector3 = MOUNT_ROTATION_DEG + breath_rot + _recoil_rot \
 		+ Vector3(0.0, 0.0, _reload_roll) + Vector3(_reload_tilt, 0.0, 0.0)
+	var mount_pos: Vector3 = MOUNT_POSITION + breath_offset + _recoil + target_sway \
+		+ Vector3(0.0, _reload_lift, 0.0)
+	var mount_pose := Transform3D(Basis.from_euler(mount_deg * (PI / 180.0)), mount_pos)
+	if _hand_attachment != null and is_instance_valid(_hand_attachment):
+		weapon_mount.global_transform = get_global_transform() * mount_pose
+	else:
+		weapon_mount.transform = mount_pose
 
 	if _arms_instance != null and _skeleton != null:
 		# The hands ride with the weapon: re-aim every frame from the new grip.

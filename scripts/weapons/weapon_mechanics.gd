@@ -175,6 +175,8 @@ func _play_stage(stage: String, at_time: float) -> void:
 		_audio.call("play_reload_stage", _reload_style, stage)
 	if stage == "mag_in" or stage == "top_mag_in" or stage == "pistol_in":
 		_vibrate(45)
+	elif stage == "bolt_heavy" or stage == "bolt":
+		_vibrate(60)
 
 
 func _finish_reload() -> void:

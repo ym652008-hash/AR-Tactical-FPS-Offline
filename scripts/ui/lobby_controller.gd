@@ -92,9 +92,13 @@ func _play_entrance() -> void:
 	for target in targets:
 		if target == null:
 			continue
+		var rest := target.position
 		target.modulate.a = 0.0
-		var tween := create_tween()
+		target.position = rest + Vector2(0.0, 40.0)
+		var tween := create_tween().set_parallel(true)
 		tween.tween_property(target, "modulate:a", 1.0, 0.55) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tween.tween_property(target, "position", rest, 0.55) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 

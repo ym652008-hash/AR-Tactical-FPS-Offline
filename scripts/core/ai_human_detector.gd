@@ -31,6 +31,8 @@ var _smooth: Dictionary = {}        # id -> Rect2
 var _frame_counter: int = 0
 var _thumb: Image = null
 var _last_fps_guard: float = 60.0
+var detect_ms_total: float = 0.0
+var detect_calls: int = 0
 
 
 func begin_scan(roster: Array) -> void:
@@ -45,19 +47,19 @@ func begin_scan(roster: Array) -> void:
 	if scan_active:
 		_emit_prompt()
 	else:
-		scan_prompt_changed.emit("NO PLAYERS TO SCAN")
+		scan_prompt_changed.emit("مفيش لاعبين للمسح")
 		scan_finished.emit()
 
 
 func _emit_prompt() -> void:
 	if _scan_index >= _queue.size():
 		scan_active = false
-		scan_prompt_changed.emit("SCAN COMPLETE")
+		scan_prompt_changed.emit("المسح اكتمل")
 		scan_progress_changed.emit(_queue.size(), _queue.size())
 		scan_finished.emit()
 		return
 	var entry: Dictionary = _queue[_scan_index]
-	scan_prompt_changed.emit("SCAN PLAYER %d: %s  -  AIM AND TAP CAPTURE" % [_scan_index + 1, entry["name"]])
+	scan_prompt_changed.emit("امسح اللاعب %d: %s - وجّه الكاميرا واضغط تثبيت" % [_scan_index + 1, entry["name"]])
 	scan_progress_changed.emit(_scan_index, _queue.size())
 
 
@@ -171,6 +173,7 @@ func _capture_fingerprint() -> Dictionary:
 func _run_detection() -> void:
 	if _fingerprints.is_empty():
 		return
+	var _t0 := Time.get_ticks_usec()
 	var img := _grab_thumbnail()
 	if img == null:
 		return
@@ -231,7 +234,7 @@ func _run_detection() -> void:
 		if rect.size.x < 0.02 or rect.size.y < 0.02:
 			continue
 		var prev: Rect2 = _smooth.get(ids[k], rect)
-		var smoothed := Rect2(prev.position.lerp(rect.position, 0.45), prev.size.lerp(rect.size, 0.45))
+		var smoothed := Rect2(prev.position.lerp(rect.position, 0.45), prev.size.lerp(rect.size, 0.72))
 		_smooth[ids[k]] = smoothed
 		var head := Rect2(smoothed.position, Vector2(smoothed.size.x, smoothed.size.y * 0.2))
 		var body := Rect2(
@@ -246,6 +249,8 @@ func _run_detection() -> void:
 			"confidence": clampf(ratio / maxf(float(_fingerprints[ids[k]]["size"]), 0.01), 0.0, 1.0),
 		})
 	detections = result
+	detect_ms_total += float(Time.get_ticks_usec() - _t0) / 1000.0
+	detect_calls += 1
 	detections_updated.emit(detections)
 
 
