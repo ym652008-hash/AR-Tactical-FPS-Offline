@@ -1,0 +1,369 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/lobby_controller.gd" id="1_lobby"]
+[ext_resource type="Script" path="res://scripts/core/ar_camera_feed.gd" id="2_camera"]
+[ext_resource type="Shader" path="res://assets/shaders/lobby_bg_blur.gdshader" id="3_blur"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_bg"]
+shader = ExtResource("3_blur")
+shader_parameter/lod = 2.8
+shader_parameter/tint = Color(0.05, 0.07, 0.11, 0.8)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+bg_color = Color(0.06, 0.08, 0.11, 0.86)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.83, 0.69, 0.22, 0.55)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 18.0
+content_margin_top = 14.0
+content_margin_right = 18.0
+content_margin_bottom = 14.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_accent"]
+bg_color = Color(0.93, 0.6, 0.16, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.84, 0.45, 0.9)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+
+[node name="LobbyRoot" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_lobby")
+
+[node name="CameraBackground" type="TextureRect" parent="."]
+material = SubResource("ShaderMaterial_bg")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+script = ExtResource("2_camera")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="MainLayout" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TopBar" type="HBoxContainer" parent="Margin/MainLayout"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="LogoLabel" type="Label" parent="Margin/MainLayout/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.92, 0.78, 0.31, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 34
+text = "AR TACTICAL FPS"
+
+[node name="NameInput" type="LineEdit" parent="Margin/MainLayout/TopBar"]
+custom_minimum_size = Vector2(240, 72)
+layout_mode = 2
+placeholder_text = "CALLSIGN"
+max_length = 18
+caret_blink = true
+
+[node name="MuteButton" type="Button" parent="Margin/MainLayout/TopBar"]
+custom_minimum_size = Vector2(160, 96)
+layout_mode = 2
+text = "MUSIC: ON"
+
+[node name="SettingsButton" type="Button" parent="Margin/MainLayout/TopBar"]
+custom_minimum_size = Vector2(120, 96)
+layout_mode = 2
+text = "SETTINGS"
+
+[node name="CenterArea" type="HBoxContainer" parent="Margin/MainLayout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="ModeAndArmoryPanel" type="VBoxContainer" parent="Margin/MainLayout/CenterArea"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="EquippedCard" type="PanelContainer" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="EquippedVBox" type="VBoxContainer" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel/EquippedCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="EquippedTitle" type="Label" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel/EquippedCard/EquippedVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.75, 0.8, 1)
+theme_override_font_sizes/font_size = 15
+text = "EQUIPPED WEAPON"
+
+[node name="EquippedWeaponLabel" type="Label" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel/EquippedCard/EquippedVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.94, 0.88, 1)
+theme_override_font_sizes/font_size = 24
+text = "M4A1  (4X)"
+
+[node name="ModeButtons" type="HBoxContainer" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ButtonFFA" type="Button" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel/ModeButtons"]
+custom_minimum_size = Vector2(150, 96)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "FREE FOR ALL"
+
+[node name="ButtonTDM" type="Button" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel/ModeButtons"]
+custom_minimum_size = Vector2(150, 96)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "TEAM DEATHMATCH"
+
+[node name="TeamButtons" type="HBoxContainer" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TeamRedBtn" type="Button" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel/TeamButtons"]
+custom_minimum_size = Vector2(150, 96)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "RED TEAM"
+
+[node name="TeamBlueBtn" type="Button" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel/TeamButtons"]
+custom_minimum_size = Vector2(150, 96)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "BLUE TEAM"
+
+[node name="OpenArmoryButton" type="Button" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel"]
+custom_minimum_size = Vector2(300, 88)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_override_styles/normal = SubResource("StyleBoxFlat_accent")
+theme_override_styles/hover = SubResource("StyleBoxFlat_accent")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_accent")
+theme_override_colors/font_color = Color(0.08, 0.06, 0.03, 1)
+theme_override_font_sizes/font_size = 20
+text = "OPEN ARMORY"
+
+[node name="MultiplayerPanel" type="VBoxContainer" parent="Margin/MainLayout/CenterArea"]
+custom_minimum_size = Vector2(430, 0)
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MultiplayerTitle" type="Label" parent="Margin/MainLayout/CenterArea/MultiplayerPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.75, 0.8, 1)
+theme_override_font_sizes/font_size = 15
+text = "LAN MULTIPLAYER"
+
+[node name="HostButton" type="Button" parent="Margin/MainLayout/CenterArea/MultiplayerPanel"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+text = "HOST ROOM"
+
+[node name="RefreshRoomsButton" type="Button" parent="Margin/MainLayout/CenterArea/MultiplayerPanel"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+text = "REFRESH ROOMS"
+
+[node name="RoomScroll" type="ScrollContainer" parent="Margin/MainLayout/CenterArea/MultiplayerPanel"]
+custom_minimum_size = Vector2(0, 170)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="RoomList" type="VBoxContainer" parent="Margin/MainLayout/CenterArea/MultiplayerPanel/RoomScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="ManualLabel" type="Label" parent="Margin/MainLayout/CenterArea/MultiplayerPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.75, 0.8, 1)
+theme_override_font_sizes/font_size = 14
+text = "DIRECT IP"
+
+[node name="ManualRow" type="HBoxContainer" parent="Margin/MainLayout/CenterArea/MultiplayerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ManualIPInput" type="LineEdit" parent="Margin/MainLayout/CenterArea/MultiplayerPanel/ManualRow"]
+custom_minimum_size = Vector2(240, 80)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "192.168.1.20"
+text = "127.0.0.1"
+
+[node name="DirectConnectButton" type="Button" parent="Margin/MainLayout/CenterArea/MultiplayerPanel/ManualRow"]
+custom_minimum_size = Vector2(160, 95)
+layout_mode = 2
+text = "CONNECT"
+
+[node name="ConnectedPlayersList" type="VBoxContainer" parent="Margin/MainLayout/CenterArea/MultiplayerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="StartMatchButton" type="Button" parent="Margin/MainLayout/CenterArea/MultiplayerPanel"]
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_accent")
+theme_override_styles/hover = SubResource("StyleBoxFlat_accent")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_accent")
+theme_override_colors/font_color = Color(0.06, 0.09, 0.05, 1)
+theme_override_font_sizes/font_size = 22
+text = "START MATCH"
+
+[node name="SettingsPopup" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -330.0
+offset_top = -240.0
+offset_right = 330.0
+offset_bottom = 240.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="SettingsVBox" type="VBoxContainer" parent="SettingsPopup"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SettingsTitle" type="Label" parent="SettingsPopup/SettingsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.78, 0.31, 1)
+theme_override_font_sizes/font_size = 22
+text = "SENSITIVITY"
+
+[node name="GyroRow" type="HBoxContainer" parent="SettingsPopup/SettingsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="GyroLabel" type="Label" parent="SettingsPopup/SettingsVBox/GyroRow"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+text = "GYRO"
+
+[node name="GyroSlider" type="HSlider" parent="SettingsPopup/SettingsVBox/GyroRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 3.0
+step = 0.05
+value = 1.0
+
+[node name="Scope2xRow" type="HBoxContainer" parent="SettingsPopup/SettingsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Scope2xLabel" type="Label" parent="SettingsPopup/SettingsVBox/Scope2xRow"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+text = "SCOPE 2X GYRO"
+
+[node name="Scope2xSlider" type="HSlider" parent="SettingsPopup/SettingsVBox/Scope2xRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 2.0
+step = 0.05
+value = 0.75
+
+[node name="Scope4xRow" type="HBoxContainer" parent="SettingsPopup/SettingsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Scope4xLabel" type="Label" parent="SettingsPopup/SettingsVBox/Scope4xRow"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+text = "SCOPE 4X GYRO"
+
+[node name="Scope4xSlider" type="HSlider" parent="SettingsPopup/SettingsVBox/Scope4xRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 2.0
+step = 0.05
+value = 0.55
+
+[node name="Scope8xRow" type="HBoxContainer" parent="SettingsPopup/SettingsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Scope8xLabel" type="Label" parent="SettingsPopup/SettingsVBox/Scope8xRow"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+text = "SCOPE 8X GYRO"
+
+[node name="Scope8xSlider" type="HSlider" parent="SettingsPopup/SettingsVBox/Scope8xRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 1.5
+step = 0.05
+value = 0.3
+
+[node name="TouchRow" type="HBoxContainer" parent="SettingsPopup/SettingsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TouchLabel" type="Label" parent="SettingsPopup/SettingsVBox/TouchRow"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+text = "TOUCH LOOK"
+
+[node name="TouchSlider" type="HSlider" parent="SettingsPopup/SettingsVBox/TouchRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 3.0
+step = 0.05
+value = 1.0
+
+[node name="CloseSettingsButton" type="Button" parent="SettingsPopup/SettingsVBox"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+text = "SAVE & CLOSE"
+
+[node name="LeftSpacer" type="Control" parent="Margin/MainLayout/CenterArea/ModeAndArmoryPanel"]
+layout_mode = 2
+size_flags_vertical = 3

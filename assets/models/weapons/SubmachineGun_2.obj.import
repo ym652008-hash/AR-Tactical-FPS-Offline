@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://d0ob50rktnd43"
+path="res://.godot/imported/SubmachineGun_2.obj-3668d44d3385fa168c3afc19fbd28dbb.mesh"
+
+[deps]
+
+files=["res://.godot/imported/SubmachineGun_2.obj-3668d44d3385fa168c3afc19fbd28dbb.mesh"]
+
+source_file="res://assets/models/weapons/SubmachineGun_2.obj"
+dest_files=["res://.godot/imported/SubmachineGun_2.obj-3668d44d3385fa168c3afc19fbd28dbb.mesh", "res://.godot/imported/SubmachineGun_2.obj-3668d44d3385fa168c3afc19fbd28dbb.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

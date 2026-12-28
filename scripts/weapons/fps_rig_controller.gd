@@ -1,0 +1,454 @@
+extends Node3D
+## First-person rig: the rigged arms, the equipped weapon and its attachments.
+##
+## Only one weapon model is ever resident: loading a new one frees the previous
+## mesh and its resources before the next model is read.
+
+signal weapon_loaded(weapon: WeaponResource)
+signal attachment_visibility_changed(suppressor: bool, laser: bool)
+
+const ARMS_PATH := "res://assets/models/arms/arms.glb"
+const ACCESSORY_DIR := "res://assets/models/weapons/Accessories/"
+const SUPPRESSOR_MODEL := ACCESSORY_DIR + "Silencer_1.obj"
+
+## Resting place of the weapon in camera space (reference image 1 framing).
+const MOUNT_POSITION := Vector3(0.15, -0.19, -0.55)
+const MOUNT_ROTATION_DEG := Vector3(0.0, 0.0, 0.0)
+
+const TARGET_LENGTH := {
+	"PISTOL": 0.17,
+	"SMG": 0.34,
+	"AR": 0.46,
+	"SNIPER": 0.62,
+}
+
+## The armature is a T-pose pointing along +X; this yaw swings it so the right
+## hand lands on the grip and both arms run back towards the shoulder off-screen.
+const ARMS_YAW_DEG := 110.0
+const ARMS_ROLL_DEG := -16.0
+
+@onready var weapon_mount: Node3D = $WeaponMount
+@onready var arms_anchor: Node3D = $ArmsAnchor
+@onready var muzzle_point: Node3D = $MuzzlePoint
+@onready var muzzle_light: OmniLight3D = $MuzzleFlash
+@onready var muzzle_mesh: MeshInstance3D = $MuzzleFlash/MuzzleFlashMesh
+
+var current_weapon: WeaponResource = null
+var arms_scale: float = 0.34
+
+var _weapon_root: Node3D = null
+var _suppressor_root: Node3D = null
+var _laser_root: Node3D = null
+var _laser_beam: MeshInstance3D = null
+var _arms_instance: Node3D = null
+var _skeleton: Skeleton3D = null
+var _right_hand_bone: int = -1
+var _left_hand_bone: int = -1
+var _right_arm_bones: Array[int] = []
+var _left_arm_bones: Array[int] = []
+
+var _sway: Vector3 = Vector3.ZERO
+var _sway_rot: Vector3 = Vector3.ZERO
+var _recoil: Vector3 = Vector3.ZERO
+var _recoil_rot: Vector3 = Vector3.ZERO
+var _breath: float = 0.0
+var _reload_tilt: float = 0.0
+var _reload_lift: float = 0.0
+var _reload_roll: float = 0.0
+var _muzzle_flash_timer: float = 0.0
+var _weapon_length: float = 0.6
+
+
+func _ready() -> void:
+	weapon_mount.position = MOUNT_POSITION
+	weapon_mount.rotation_degrees = MOUNT_ROTATION_DEG
+	muzzle_light.visible = false
+	muzzle_mesh.visible = false
+	_build_arms()
+	load_weapon(GameState.equipped_weapon())
+
+
+# ------------------------------------------------------------------- arms --
+func _build_arms() -> void:
+	var packed: PackedScene = load(ARMS_PATH)
+	if packed == null:
+		push_warning("FpsRig: arms.glb missing, running without arms")
+		return
+	_arms_instance = packed.instantiate() as Node3D
+	if _arms_instance == null:
+		return
+	arms_anchor.add_child(_arms_instance)
+	_skeleton = _find_skeleton(_arms_instance)
+	if _skeleton == null:
+		push_warning("FpsRig: no Skeleton3D inside arms.glb")
+		return
+
+	_darken_arm_materials()
+	_right_hand_bone = _find_bone(["Hand_1.R", "Hand.R", "RightHand", "hand_r", "mixamorig:RightHand"])
+	_left_hand_bone = _find_bone(["Hand_1.L", "Hand.L", "LeftHand", "hand_l", "mixamorig:LeftHand"])
+	_right_arm_bones = _bones_matching(["Arm_1.R", "Arm_2.R"])
+	_left_arm_bones = _bones_matching(["Arm_1.L", "Arm_2.L"])
+
+	# The source armature is exported at an arbitrary unit scale, so measure it
+	# and normalise to a believable arm span before placing the hands.
+	var span := _measure_span(_arms_instance)
+	var fit := 0.72 / maxf(span, 0.0001)
+	_arms_instance.scale = Vector3.ONE * fit
+	_arms_instance.rotation_degrees = Vector3(0.0, ARMS_YAW_DEG, ARMS_ROLL_DEG)
+	_arms_instance.position = Vector3.ZERO
+	_place_hands_on_grip()
+
+
+## Largest dimension of every mesh under the arms instance, in its own space.
+## The source arms are lit for a studio; tone them down for the viewmodel.
+func _darken_arm_materials() -> void:
+	if _arms_instance == null:
+		return
+	for child in _arms_instance.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var source := mi.mesh.surface_get_material(i)
+			if source is StandardMaterial3D:
+				var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var c := mat.albedo_color
+				mat.albedo_color = Color(c.r * 0.62, c.g * 0.58, c.b * 0.55, c.a)
+				mat.roughness = 0.85
+				mi.set_surface_override_material(i, mat)
+
+
+func _measure_span(root: Node3D) -> float:
+	var total := AABB()
+	var first := true
+	for child in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		if mi == null:
+			continue
+		var xf: Transform3D = root.transform.affine_inverse() * mi.global_transform
+		var box: AABB = xf * mi.get_aabb()
+		if first:
+			total = box
+			first = false
+		else:
+			total = total.merge(box)
+	if first:
+		return 1.0
+	return maxf(total.size.x, maxf(total.size.y, total.size.z))
+
+
+## Slides the armature so the right hand bone lands exactly on the weapon grip.
+func _place_hands_on_grip() -> void:
+	if _skeleton == null or _arms_instance == null:
+		return
+	if _right_hand_bone < 0:
+		_arms_instance.position = MOUNT_POSITION + Vector3(-0.05, -0.02, 0.1)
+		return
+	var hand_world: Vector3 = _skeleton.global_transform * _skeleton.get_bone_global_rest(_right_hand_bone).origin
+	var hand_local: Vector3 = arms_anchor.global_transform.affine_inverse() * hand_world
+	var grip := MOUNT_POSITION + Vector3(0.0, -0.02, 0.14)
+	_arms_instance.position += grip - hand_local
+
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child in node.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+
+func _find_bone(prefixes: Array) -> int:
+	if _skeleton == null:
+		return -1
+	for i in _skeleton.get_bone_count():
+		var bone_name := _skeleton.get_bone_name(i)
+		for prefix in prefixes:
+			if bone_name.begins_with(str(prefix)):
+				return i
+	return -1
+
+
+func _bones_matching(prefixes: Array) -> Array[int]:
+	var out: Array[int] = []
+	if _skeleton == null:
+		return out
+	for i in _skeleton.get_bone_count():
+		var bone_name := _skeleton.get_bone_name(i)
+		for prefix in prefixes:
+			if bone_name.begins_with(str(prefix)):
+				out.append(i)
+				break
+	return out
+
+
+## Rotates the upper arm bones so both hands close around the weapon.
+func _pose_arms() -> void:
+	if _skeleton == null:
+		return
+	for i in _right_arm_bones:
+		var rest_basis := _skeleton.get_bone_rest(i).basis
+		_skeleton.set_bone_pose_rotation(i, Quaternion(Vector3(0, 1, 0), deg_to_rad(-58.0)) * rest_basis.get_rotation_quaternion())
+	for i in _left_arm_bones:
+		var rest_basis := _skeleton.get_bone_rest(i).basis
+		_skeleton.set_bone_pose_rotation(i, Quaternion(Vector3(0, 1, 0), deg_to_rad(58.0)) * rest_basis.get_rotation_quaternion())
+
+
+# ----------------------------------------------------------------- weapon --
+func load_weapon(weapon: WeaponResource) -> void:
+	if weapon == null:
+		return
+	_unload_weapon()
+	current_weapon = weapon
+	var path := WeaponDatabase.model_path(weapon)
+	var mesh: Mesh = ResourceLoader.load(path, "Mesh", ResourceLoader.CACHE_MODE_REUSE) as Mesh
+	if mesh == null:
+		push_warning("FpsRig: could not load %s" % path)
+		weapon_loaded.emit(weapon)
+		return
+
+	_weapon_root = Node3D.new()
+	_weapon_root.name = "WeaponModel"
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = "Body"
+	mesh_instance.mesh = mesh
+	_weapon_root.add_child(mesh_instance)
+	weapon_mount.add_child(_weapon_root)
+	_lift_materials(mesh_instance, mesh)
+
+	var target_length: float = float(TARGET_LENGTH.get(weapon.category, 0.6))
+	_weapon_length = _fit_mesh(_weapon_root, mesh, target_length)
+	_rebuild_attachments()
+	weapon_loaded.emit(weapon)
+
+
+## The scanned guns are almost black; a gentle lift keeps the shape readable
+## against a bright camera feed without changing the design.
+func _lift_materials(instance: MeshInstance3D, mesh: Mesh) -> void:
+	for i in mesh.get_surface_count():
+		var source := mesh.surface_get_material(i)
+		if source is StandardMaterial3D:
+			var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
+			var c := mat.albedo_color
+			mat.albedo_color = Color(minf(c.r * 2.6 + 0.02, 1.0), minf(c.g * 2.6 + 0.02, 1.0), minf(c.b * 2.6 + 0.02, 1.0), c.a)
+			mat.metallic = 0.45
+			mat.roughness = 0.6
+			instance.set_surface_override_material(i, mat)
+
+
+func _unload_weapon() -> void:
+	if is_instance_valid(_weapon_root):
+		weapon_mount.remove_child(_weapon_root)
+		_weapon_root.queue_free()
+	_weapon_root = null
+	_suppressor_root = null
+	_laser_root = null
+	_laser_beam = null
+	if is_instance_valid(muzzle_mesh):
+		muzzle_mesh.visible = false
+
+
+## Orients the longest axis along -Z, scales it to target_length and puts the
+## grip area on the mount origin. Returns the resulting weapon length.
+func _fit_mesh(root: Node3D, mesh: Mesh, target_length: float) -> float:
+	var aabb := mesh.get_aabb()
+	var size := aabb.size
+	var longest := 0
+	if size.y > size[longest]:
+		longest = 1
+	if size.z > size[longest]:
+		longest = 2
+
+	var basis_rot := Basis.IDENTITY
+	match longest:
+		0:
+			basis_rot = Basis(Vector3.UP, deg_to_rad(90.0))
+		1:
+			basis_rot = Basis(Vector3.RIGHT, deg_to_rad(-90.0))
+		_:
+			basis_rot = Basis(Vector3.UP, deg_to_rad(180.0))
+
+	var length := maxf(size[longest], 0.001)
+	var scale_factor := target_length / length
+	var rotated_center: Vector3 = basis_rot * aabb.get_center()
+
+	root.transform = Transform3D(
+		basis_rot.scaled(Vector3.ONE * scale_factor),
+		-rotated_center * scale_factor + Vector3(0.0, 0.0, target_length * 0.18))
+	return target_length
+
+
+func _rebuild_attachments() -> void:
+	if _weapon_root == null or current_weapon == null:
+		return
+	var suppressor_on: bool = GameState.has_suppressor and current_weapon.category != "PISTOL"
+	if current_weapon.built_in_suppressor:
+		suppressor_on = true
+	if suppressor_on:
+		var silencer: Mesh = ResourceLoader.load(SUPPRESSOR_MODEL, "Mesh", ResourceLoader.CACHE_MODE_REUSE) as Mesh
+		if silencer != null:
+			_suppressor_root = Node3D.new()
+			_suppressor_root.name = "Suppressor"
+			var mi := MeshInstance3D.new()
+			mi.mesh = silencer
+			_suppressor_root.add_child(mi)
+			weapon_mount.add_child(_suppressor_root)
+			_fit_mesh(_suppressor_root, silencer, _weapon_length * 0.22)
+			_suppressor_root.position = Vector3(0.0, 0.0, -_weapon_length * 0.42)
+
+	if GameState.has_laser:
+		_laser_root = Node3D.new()
+		_laser_root.name = "Laser"
+		var laser_mesh := BoxMesh.new()
+		laser_mesh.size = Vector3(0.03, 0.03, 0.07)
+		var body := MeshInstance3D.new()
+		body.mesh = laser_mesh
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.08, 0.08, 0.09)
+		mat.metallic = 0.8
+		mat.roughness = 0.3
+		body.material_override = mat
+		_laser_root.add_child(body)
+		weapon_mount.add_child(_laser_root)
+		_laser_root.position = Vector3(0.0, -0.035, -_weapon_length * 0.26)
+
+		_laser_beam = MeshInstance3D.new()
+		var beam_mesh := BoxMesh.new()
+		beam_mesh.size = Vector3(0.006, 0.006, 6.0)
+		_laser_beam.mesh = beam_mesh
+		var beam_mat := StandardMaterial3D.new()
+		beam_mat.albedo_color = Color(1.0, 0.05, 0.05)
+		beam_mat.emission_enabled = true
+		beam_mat.emission = Color(1.0, 0.08, 0.08)
+		beam_mat.emission_energy_multiplier = 4.0
+		beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_laser_beam.material_override = beam_mat
+		_laser_beam.position = Vector3(0.0, -0.035, -3.2)
+		weapon_mount.add_child(_laser_beam)
+
+	attachment_visibility_changed.emit(suppressor_on, GameState.has_laser)
+	_update_muzzle_point()
+
+
+func _update_muzzle_point() -> void:
+	var z := -_weapon_length * 0.5
+	if _suppressor_root != null:
+		z -= _weapon_length * 0.12
+	muzzle_point.position = Vector3(0.0, 0.0, z)
+
+
+func has_suppressor_mounted() -> bool:
+	return _suppressor_root != null
+
+
+# ------------------------------------------------------------------ motion --
+func _process(delta: float) -> void:
+	_breath += delta * 2.2
+	var breath_offset := Vector3(0.0, sin(_breath) * 0.004, 0.0)
+	var breath_rot := Vector3(sin(_breath * 0.5) * 0.6, 0.0, 0.0)
+
+	_recoil = _recoil.lerp(Vector3.ZERO, clampf(delta * 9.0, 0.0, 1.0))
+	_recoil_rot = _recoil_rot.lerp(Vector3.ZERO, clampf(delta * 7.0, 0.0, 1.0))
+
+	var target_sway := Vector3(-_sway.x * 0.02, -_sway.y * 0.02, 0.0)
+	_sway = _sway.lerp(Vector3.ZERO, clampf(delta * 10.0, 0.0, 1.0))
+	_sway_rot = _sway_rot.lerp(Vector3.ZERO, clampf(delta * 10.0, 0.0, 1.0))
+
+	weapon_mount.position = MOUNT_POSITION + breath_offset + _recoil + target_sway \
+		+ Vector3(0.0, _reload_lift, 0.0)
+	weapon_mount.rotation_degrees = MOUNT_ROTATION_DEG + breath_rot + _recoil_rot \
+		+ Vector3(0.0, 0.0, _reload_roll) + Vector3(_reload_tilt, 0.0, 0.0)
+
+	if _arms_instance != null:
+		_arms_instance.position = _arms_instance.position.lerp(
+			_arms_rest_position() + breath_offset * 0.6 + _recoil * 0.85,
+			clampf(delta * 12.0, 0.0, 1.0))
+
+	if _muzzle_flash_timer > 0.0:
+		_muzzle_flash_timer -= delta
+		if _muzzle_flash_timer <= 0.0:
+			muzzle_light.visible = false
+			muzzle_mesh.visible = false
+
+
+func _arms_rest_position() -> Vector3:
+	if _arms_instance == null:
+		return Vector3.ZERO
+	return _arms_instance.position
+
+
+## Feeds the look motion into the weapon so it trails the camera.
+func apply_look_sway(relative: Vector2) -> void:
+	_sway += Vector3(relative.x, relative.y, 0.0)
+	_sway = _sway.clamp(Vector3(-6.0, -6.0, 0.0), Vector3(6.0, 6.0, 0.0))
+
+
+func kick(vertical: float, horizontal: float) -> void:
+	_recoil += Vector3(0.0, 0.012 * vertical, 0.045 * vertical)
+	_recoil_rot += Vector3(deg_to_rad(1.6 * vertical), deg_to_rad(0.5 * horizontal), deg_to_rad(1.2 * horizontal))
+
+
+func flash_muzzle() -> void:
+	if has_suppressor_mounted():
+		return
+	_muzzle_flash_timer = 0.04
+	muzzle_light.visible = true
+	muzzle_mesh.visible = true
+	muzzle_mesh.rotation.z = randf() * TAU
+	var s := randf_range(0.8, 1.2)
+	muzzle_mesh.scale = Vector3(s, s, s)
+
+
+# --------------------------------------------------------------- reloading --
+## Progress t is 0..1 across the whole reload animation of the given style.
+func apply_reload_pose(style: String, t: float) -> void:
+	var tilt := 0.0
+	var lift := 0.0
+	var roll := 0.0
+	match style:
+		"AR_SMG":
+			tilt = deg_to_rad(-45.0) * _pulse(t, 0.0, 0.15, 0.85, 1.0)
+			roll = deg_to_rad(28.0) * _pulse(t, 0.0, 0.15, 0.85, 1.0)
+			lift = 0.05 * _pulse(t, 0.0, 0.15, 0.85, 1.0)
+		"TOP_MAG":
+			roll = deg_to_rad(58.0) * _pulse(t, 0.0, 0.15, 0.85, 1.0)
+			lift = 0.03 * _pulse(t, 0.0, 0.15, 0.85, 1.0)
+		"PISTOL":
+			tilt = deg_to_rad(50.0) * _pulse(t, 0.0, 0.18, 0.82, 1.0)
+			roll = deg_to_rad(-34.0) * _pulse(t, 0.0, 0.18, 0.82, 1.0)
+			lift = 0.02 * _pulse(t, 0.0, 0.18, 0.82, 1.0)
+		"SNIPER_BOLT":
+			tilt = deg_to_rad(-14.0) * _pulse(t, 0.0, 0.2, 0.8, 1.0)
+			lift = 0.015 * _pulse(t, 0.0, 0.2, 0.8, 1.0)
+	_reload_tilt = tilt
+	_reload_lift = lift
+	_reload_roll = roll
+
+
+func clear_reload_pose() -> void:
+	_reload_tilt = 0.0
+	_reload_lift = 0.0
+	_reload_roll = 0.0
+
+
+## Eases 0 -> 1 -> 0 between the two ramps.
+func _pulse(t: float, ramp_in_start: float, ramp_in_end: float, ramp_out_start: float, ramp_out_end: float) -> float:
+	if t <= ramp_in_start:
+		return 0.0
+	if t < ramp_in_end:
+		return (t - ramp_in_start) / maxf(ramp_in_end - ramp_in_start, 0.001)
+	if t <= ramp_out_start:
+		return 1.0
+	if t < ramp_out_end:
+		return 1.0 - (t - ramp_out_start) / maxf(ramp_out_end - ramp_out_start, 0.001)
+	return 0.0
+
+
+func muzzle_global_position() -> Vector3:
+	return muzzle_point.global_position
+
+
+func weapon_length() -> float:
+	return _weapon_length

@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dquet661xjy5n"
+path="res://.godot/imported/AssaultRifle2_1.obj-7eae14116c4502c039c0ce408ab3daaf.mesh"
+
+[deps]
+
+files=["res://.godot/imported/AssaultRifle2_1.obj-7eae14116c4502c039c0ce408ab3daaf.mesh"]
+
+source_file="res://assets/models/weapons/AssaultRifle2_1.obj"
+dest_files=["res://.godot/imported/AssaultRifle2_1.obj-7eae14116c4502c039c0ce408ab3daaf.mesh", "res://.godot/imported/AssaultRifle2_1.obj-7eae14116c4502c039c0ce408ab3daaf.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false
