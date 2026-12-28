@@ -12,7 +12,7 @@ const ACCESSORY_DIR := "res://assets/models/weapons/Accessories/"
 const SUPPRESSOR_MODEL := ACCESSORY_DIR + "Silencer_1.obj"
 
 ## Resting place of the weapon in camera space (reference image 1 framing).
-const MOUNT_POSITION := Vector3(0.34, -0.15, -0.38)
+const MOUNT_POSITION := Vector3(0.30, -0.085, -0.38)
 const SHOULDER_RIGHT := Vector3(0.54, -0.46, 0.08)
 const SHOULDER_LEFT := Vector3(0.20, -0.44, -0.16)
 const MOUNT_ROTATION_DEG := Vector3(-1.0, 15.0, 0.0)
@@ -162,11 +162,16 @@ func _aim_arm(shoulder_bone: int, hand_bone: int, target_rig_space: Vector3) -> 
 
 
 func grip_position() -> Vector3:
-	return MOUNT_POSITION + Vector3(0.0, -0.03, 0.12)
+	# Ride the real mount transform so the hand follows the weapon's rotation.
+	if weapon_mount != null:
+		return weapon_mount.transform * Vector3(0.02, -0.055, 0.13)
+	return MOUNT_POSITION + Vector3(0.02, -0.055, 0.13)
 
 
 func foregrip_position() -> Vector3:
-	return MOUNT_POSITION + Vector3(0.0, -0.02, -_weapon_length * 0.30)
+	if weapon_mount != null:
+		return weapon_mount.transform * Vector3(0.0, -0.045, -_weapon_length * 0.30)
+	return MOUNT_POSITION + Vector3(0.0, -0.045, -_weapon_length * 0.30)
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:
