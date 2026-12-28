@@ -32,9 +32,16 @@ func start_camera() -> void:
 	if not _has_camera_permission():
 		_permission_requested = true
 		OS.request_permissions()
-		# Give the OS a moment, then try once more before falling back.
-		await get_tree().create_timer(0.6).timeout
+		# The system dialog waits for the player, so poll for the answer
+		# instead of assuming it comes back in a fraction of a second.
+		for i in 100:
+			await get_tree().create_timer(0.25).timeout
+			if not is_inside_tree():
+				return
+			if _has_camera_permission():
+				break
 		if not _has_camera_permission():
+			# Denied or dismissed: the generated backdrop keeps the game running.
 			_apply_fallback()
 			return
 	_attach_feed()

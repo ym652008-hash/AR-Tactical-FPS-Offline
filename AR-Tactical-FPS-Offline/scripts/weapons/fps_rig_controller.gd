@@ -216,14 +216,18 @@ func _darken_arm_materials() -> void:
 		var mi := child as MeshInstance3D
 		if mi == null or mi.mesh == null:
 			continue
-		for i in mi.mesh.get_surface_count():
-			var source := mi.mesh.surface_get_material(i)
+		var local := mi.mesh.duplicate() as Mesh
+		if local == null:
+			continue
+		for i in local.get_surface_count():
+			var source := local.surface_get_material(i)
 			if source is StandardMaterial3D:
 				var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
 				var c := mat.albedo_color
 				mat.albedo_color = Color(c.r * 0.62, c.g * 0.58, c.b * 0.55, c.a)
 				mat.roughness = 0.85
-				mi.set_surface_override_material(i, mat)
+				local.surface_set_material(i, mat)
+		mi.mesh = local
 
 
 # ----------------------------------------------------------------- weapon --
@@ -260,15 +264,21 @@ func load_weapon(weapon: WeaponResource) -> void:
 ## The scanned guns are almost black; a gentle lift keeps the shape readable
 ## against a bright camera feed without changing the design.
 func _lift_materials(instance: MeshInstance3D, mesh: Mesh) -> void:
-	for i in mesh.get_surface_count():
-		var source := mesh.surface_get_material(i)
+	# Work on a private copy of the mesh so the cached resource keeps its
+	# original (near black) materials and every load lifts exactly once.
+	var local := mesh.duplicate() as Mesh
+	if local == null:
+		return
+	for i in local.get_surface_count():
+		var source := local.surface_get_material(i)
 		if source is StandardMaterial3D:
 			var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
 			var c := mat.albedo_color
 			mat.albedo_color = Color(minf(c.r * 2.6 + 0.02, 1.0), minf(c.g * 2.6 + 0.02, 1.0), minf(c.b * 2.6 + 0.02, 1.0), c.a)
 			mat.metallic = 0.45
 			mat.roughness = 0.6
-			instance.set_surface_override_material(i, mat)
+			local.surface_set_material(i, mat)
+	instance.mesh = local
 
 
 func _unload_weapon() -> void:

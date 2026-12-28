@@ -14,7 +14,7 @@ signal detections_updated(detections: Array)
 
 const THUMB_W := 160
 const THUMB_H := 90
-const CAPTURE_EVERY := 1
+const CAPTURE_EVERY := 3
 const MIN_SATURATION := 0.38
 const MIN_VALUE := 0.12
 const HUE_MATCH := 0.11
@@ -31,6 +31,8 @@ var _smooth: Dictionary = {}        # id -> Rect2
 var _frame_counter: int = 0
 var _thumb: Image = null
 var _last_fps_guard: float = 60.0
+var detect_ms_total: float = 0.0
+var detect_calls: int = 0
 
 
 func begin_scan(roster: Array) -> void:
@@ -171,6 +173,7 @@ func _capture_fingerprint() -> Dictionary:
 func _run_detection() -> void:
 	if _fingerprints.is_empty():
 		return
+	var _t0 := Time.get_ticks_usec()
 	var img := _grab_thumbnail()
 	if img == null:
 		return
@@ -246,6 +249,8 @@ func _run_detection() -> void:
 			"confidence": clampf(ratio / maxf(float(_fingerprints[ids[k]]["size"]), 0.01), 0.0, 1.0),
 		})
 	detections = result
+	detect_ms_total += float(Time.get_ticks_usec() - _t0) / 1000.0
+	detect_calls += 1
 	detections_updated.emit(detections)
 
 
