@@ -55,7 +55,13 @@ jobs:
             echo "Project sources already up to date."
           else
             git commit -m "Sync AR Tactical FPS sources and assets [skip ci]"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            # The branch can move while a run is in flight; a rejected sync must
+            # never fail the APK build.
+            git push origin "HEAD:${GITHUB_REF_NAME}" || {
+              echo "Push rejected (branch moved). Rebasing and retrying once."
+              git pull --rebase origin "${GITHUB_REF_NAME}" || true
+              git push origin "HEAD:${GITHUB_REF_NAME}" || echo "Source sync skipped; continuing with the build."
+            }
           fi
 
       - name: Report toolchain
