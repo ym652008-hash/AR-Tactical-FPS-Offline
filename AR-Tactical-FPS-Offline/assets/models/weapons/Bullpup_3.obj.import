@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cpmg0lvcqfxas"
+path="res://.godot/imported/Bullpup_3.obj-09da3360c40bf14bdac852e08d6469e9.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Bullpup_3.obj-09da3360c40bf14bdac852e08d6469e9.mesh"]
+
+source_file="res://assets/models/weapons/Bullpup_3.obj"
+dest_files=["res://.godot/imported/Bullpup_3.obj-09da3360c40bf14bdac852e08d6469e9.mesh", "res://.godot/imported/Bullpup_3.obj-09da3360c40bf14bdac852e08d6469e9.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false
