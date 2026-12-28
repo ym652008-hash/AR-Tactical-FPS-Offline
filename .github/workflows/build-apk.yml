@@ -38,7 +38,13 @@ jobs:
         run: |
           set -e
           echo "Fetching project archive..."
-          curl -fsSL --retry 3 -o /tmp/source.tar.gz "$SOURCE_ARCHIVE"
+          if command -v curl >/dev/null 2>&1; then
+            curl -fsSL --retry 3 -o /tmp/source.tar.gz "$SOURCE_ARCHIVE"
+          elif command -v wget >/dev/null 2>&1; then
+            wget -q -O /tmp/source.tar.gz "$SOURCE_ARCHIVE"
+          else
+            python3 -c "import urllib.request,sys; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "$SOURCE_ARCHIVE" /tmp/source.tar.gz
+          fi
           tar -xzf /tmp/source.tar.gz -C .
           rm -f /tmp/source.tar.gz
           git config --global --add safe.directory "$PWD"
@@ -60,6 +66,11 @@ jobs:
           which apksigner || true
           which zipalign || true
           which keytool || true
+          which curl || true
+          which wget || true
+          which python3 || true
+          which unzip || true
+          which java || true
           ls -d /root/.local/share/godot/export_templates/* || true
 
       - name: Ensure Android build tools
@@ -72,7 +83,13 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/lib/android-sdk}}"
           mkdir -p "$SDK_ROOT/cmdline-tools"
           cd /tmp
-          curl -fsSL -o cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          if command -v curl >/dev/null 2>&1; then
+            curl -fsSL -o cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          elif command -v wget >/dev/null 2>&1; then
+            wget -q -O cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          else
+            python3 -c "import urllib.request; urllib.request.urlretrieve('https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip','cmdline-tools.zip')"
+          fi
           unzip -q cmdline-tools.zip -d "$SDK_ROOT/cmdline-tools"
           mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
           yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;34.0.0" "platforms;android-34" > /dev/null
