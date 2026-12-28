@@ -81,6 +81,8 @@ func _spawn_avatar(player_id: int, display_name: String) -> Node3D:
 	var color: Color = PLAYER_COLORS[player_id % PLAYER_COLORS.size()]
 	var root := Node3D.new()
 	root.name = "Player_%d" % player_id
+	root.add_to_group("player_avatar")
+	root.set_meta("player_id", player_id)
 	root.position = _random_field_position()
 	targets_root.add_child(root)
 

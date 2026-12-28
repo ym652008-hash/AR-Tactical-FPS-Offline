@@ -89,7 +89,7 @@ func _set_category(category: String) -> void:
 	for weapon in list:
 		var button := Button.new()
 		button.text = weapon.display_name
-		button.custom_minimum_size = Vector2(168, 62)
+		button.custom_minimum_size = Vector2(150, 62)
 		button.clip_text = true
 		button.add_theme_font_size_override("font_size", 15)
 		button.pressed.connect(func() -> void: _select_weapon(weapon))

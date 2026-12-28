@@ -397,9 +397,13 @@ func _draw_detection_boxes() -> void:
 		return
 	var view := size
 	var font := ThemeDB.fallback_font
+	var camera := get_viewport().get_camera_3d()
 	for entry in detections:
 		var rect: Rect2 = entry.get("rect", Rect2())
-		var screen := Rect2(rect.position * view, rect.size * view)
+		var screen := _avatar_screen_rect(int(entry.get("id", -1)), camera)
+		if screen.size == Vector2.ZERO:
+			# Fall back to the colour blob when the avatar node is not around.
+			screen = Rect2(rect.position * view, rect.size * view)
 		var head := Rect2(
 			(screen.position),
 			Vector2(screen.size.x, screen.size.y * 0.2))
@@ -426,3 +430,48 @@ func _draw_hit_marker() -> void:
 	draw_line(c + Vector2(arm, -arm), c + Vector2(4, -4), col, 2.4, true)
 	draw_line(c + Vector2(-arm, arm), c + Vector2(-4, 4), col, 2.4, true)
 	draw_line(c + Vector2(arm, arm), c + Vector2(4, 4), col, 2.4, true)
+
+## Exact screen rect for a player avatar: the mesh's world AABB projected corner
+## by corner, so the box hugs the body instead of trailing a colour blob.
+func _avatar_screen_rect(player_id: int, camera: Camera3D) -> Rect2:
+	if camera == null or player_id < 0:
+		return Rect2()
+	var avatar: Node3D = null
+	for node in get_tree().get_nodes_in_group("player_avatar"):
+		if node is Node3D and int(node.get_meta("player_id", -1)) == player_id:
+			avatar = node as Node3D
+			break
+	if avatar == null:
+		return Rect2()
+	var box := _avatar_world_aabb(avatar)
+	if box.size == Vector3.ZERO:
+		return Rect2()
+	var min_p := Vector2(INF, INF)
+	var max_p := Vector2(-INF, -INF)
+	for i in 8:
+		var corner := box.get_endpoint(i)
+		if camera.is_position_behind(corner):
+			continue
+		var sp := camera.unproject_position(corner)
+		min_p = Vector2(minf(min_p.x, sp.x), minf(min_p.y, sp.y))
+		max_p = Vector2(maxf(max_p.x, sp.x), maxf(max_p.y, sp.y))
+	if min_p.x > max_p.x or min_p.y > max_p.y:
+		return Rect2()
+	return Rect2(min_p, max_p - min_p)
+
+
+func _avatar_world_aabb(avatar: Node3D) -> AABB:
+	var result := AABB()
+	var first := true
+	for child in avatar.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		if mi == null or mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		var box: AABB = mi.global_transform * mi.mesh.get_aabb()
+		if first:
+			result = box
+			first = false
+		else:
+			result = result.merge(box)
+	return result
+

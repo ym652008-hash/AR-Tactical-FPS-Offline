@@ -183,7 +183,7 @@ theme_override_font_sizes/font_size = 20
 text = "OPEN ARMORY"
 
 [node name="MultiplayerPanel" type="VBoxContainer" parent="Margin/MainLayout/CenterArea"]
-custom_minimum_size = Vector2(430, 0)
+custom_minimum_size = Vector2(480, 0)
 layout_mode = 2
 theme_override_constants/separation = 10
 
