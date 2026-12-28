@@ -141,3 +141,13 @@ jobs:
           path: build/AR_Tactical_FPS.apk
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish APK as a release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: AR Tactical FPS build ${{ github.run_number }}
+          body: "Automated Android build of AR Tactical FPS (Godot 4.3)."
+          files: build/AR_Tactical_FPS.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
