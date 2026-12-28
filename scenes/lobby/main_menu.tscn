@@ -204,7 +204,7 @@ layout_mode = 2
 text = "REFRESH ROOMS"
 
 [node name="RoomScroll" type="ScrollContainer" parent="Margin/MainLayout/CenterArea/MultiplayerPanel"]
-custom_minimum_size = Vector2(0, 170)
+custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
 horizontal_scroll_mode = 0
 

@@ -90,10 +90,16 @@ func _ready() -> void:
 func _play_entrance() -> void:
 	var targets: Array[Control] = [logo_label, open_armory_button, host_button]
 	for target in targets:
-		if target == null:
+		if target != null:
+			target.modulate.a = 0.0
+	# Let the containers place their children before reading their rest pose,
+	# otherwise the tween pins them at (0, 0) and they overlap the card.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for target in targets:
+		if target == null or not is_instance_valid(target):
 			continue
 		var rest := target.position
-		target.modulate.a = 0.0
 		target.position = rest + Vector2(0.0, 40.0)
 		var tween := create_tween().set_parallel(true)
 		tween.tween_property(target, "modulate:a", 1.0, 0.55) \
