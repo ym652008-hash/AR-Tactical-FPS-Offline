@@ -18,7 +18,7 @@ permissions:
 env:
   EXPORT_NAME: AR_Tactical_FPS
   GODOT_VERSION: "4.3"
-  SOURCE_ARCHIVE: "https://drive.usercontent.google.com/download?id=1gvLXwsaZHzK-zG55eGXYH5PD4liV9Msn&export=download&confirm=t"
+  SOURCE_ARCHIVE: "https://drive.usercontent.google.com/download?id=1xkkRnRrfvnklem4_pRLT8IRsvWviYja4&export=download&confirm=t"
 
 jobs:
   build-apk:
@@ -47,6 +47,9 @@ jobs:
           fi
           tar -xzf /tmp/source.tar.gz -C .
           rm -f /tmp/source.tar.gz
+          # Older runs extracted the project into a nested folder; drop it so the
+          # repository always mirrors the built sources at the root.
+          rm -rf AR-Tactical-FPS-Offline
           git config --global --add safe.directory "$PWD"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
