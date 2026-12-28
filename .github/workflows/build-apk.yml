@@ -102,6 +102,18 @@ jobs:
           if [ -n "$BT" ]; then echo "$BT" >> "$GITHUB_PATH"; fi
           if [ -d "$SDK_ROOT/platform-tools" ]; then echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"; fi
 
+      - name: Configure Godot for Android export
+        run: |
+          set -e
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/lib/android-sdk}}"
+          JAVA_PATH="${JAVA_HOME:-}"
+          if [ -z "$JAVA_PATH" ] || [ ! -d "$JAVA_PATH" ]; then
+            JAVA_PATH="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+          fi
+          mkdir -p "$HOME/.config/godot"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_PATH" "$SDK_ROOT" > "$HOME/.config/godot/editor_settings-4.3.tres"
+          cat "$HOME/.config/godot/editor_settings-4.3.tres"
+
       - name: Create debug keystore
         run: |
           keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android \
