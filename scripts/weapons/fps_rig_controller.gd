@@ -12,14 +12,16 @@ const ACCESSORY_DIR := "res://assets/models/weapons/Accessories/"
 const SUPPRESSOR_MODEL := ACCESSORY_DIR + "Silencer_1.obj"
 
 ## Resting place of the weapon in camera space (reference image 1 framing).
-const MOUNT_POSITION := Vector3(0.15, -0.19, -0.55)
+const MOUNT_POSITION := Vector3(0.13, -0.15, -0.52)
+const SHOULDER_RIGHT := Vector3(0.30, -0.46, 0.03)
+const SHOULDER_LEFT := Vector3(0.03, -0.42, -0.16)
 const MOUNT_ROTATION_DEG := Vector3(0.0, 0.0, 0.0)
 
 const TARGET_LENGTH := {
-	"PISTOL": 0.17,
-	"SMG": 0.34,
-	"AR": 0.46,
-	"SNIPER": 0.62,
+	"PISTOL": 0.22,
+	"SMG": 0.44,
+	"AR": 0.62,
+	"SNIPER": 0.82,
 }
 
 ## The armature is a T-pose pointing along +X; this yaw swings it so the right
@@ -46,6 +48,9 @@ var _right_hand_bone: int = -1
 var _left_hand_bone: int = -1
 var _right_arm_bones: Array[int] = []
 var _left_arm_bones: Array[int] = []
+var _right_shoulder_bone: int = -1
+var _aim_reported: bool = false
+var _left_shoulder_bone: int = -1
 
 var _sway: Vector3 = Vector3.ZERO
 var _sway_rot: Vector3 = Vector3.ZERO
@@ -83,71 +88,85 @@ func _build_arms() -> void:
 		push_warning("FpsRig: no Skeleton3D inside arms.glb")
 		return
 
-	_darken_arm_materials()
 	_right_hand_bone = _find_bone(["Hand_1.R", "Hand.R", "RightHand", "hand_r", "mixamorig:RightHand"])
 	_left_hand_bone = _find_bone(["Hand_1.L", "Hand.L", "LeftHand", "hand_l", "mixamorig:LeftHand"])
 	_right_arm_bones = _bones_matching(["Arm_1.R", "Arm_2.R"])
 	_left_arm_bones = _bones_matching(["Arm_1.L", "Arm_2.L"])
+	_right_shoulder_bone = _find_bone(["Arm_1.R"])
+	_left_shoulder_bone = _find_bone(["Arm_1.L"])
 
-	# The source armature is exported at an arbitrary unit scale, so measure it
-	# and normalise to a believable arm span before placing the hands.
-	var span := _measure_span(_arms_instance)
-	var fit := 0.72 / maxf(span, 0.0001)
-	_arms_instance.scale = Vector3.ONE * fit
-	_arms_instance.rotation_degrees = Vector3(0.0, ARMS_YAW_DEG, ARMS_ROLL_DEG)
+	_darken_arm_materials()
+	_arms_instance.rotation_degrees = Vector3.ZERO
 	_arms_instance.position = Vector3.ZERO
-	_place_hands_on_grip()
+	_arms_instance.scale = Vector3.ONE
+	_place_arms_on_weapon()
+	_aim_arms()
 
 
-## Largest dimension of every mesh under the arms instance, in its own space.
-## The source arms are lit for a studio; tone them down for the viewmodel.
-func _darken_arm_materials() -> void:
-	if _arms_instance == null:
-		return
-	for child in _arms_instance.find_children("*", "MeshInstance3D", true, false):
-		var mi := child as MeshInstance3D
-		if mi == null or mi.mesh == null:
-			continue
-		for i in mi.mesh.get_surface_count():
-			var source := mi.mesh.surface_get_material(i)
-			if source is StandardMaterial3D:
-				var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
-				var c := mat.albedo_color
-				mat.albedo_color = Color(c.r * 0.62, c.g * 0.58, c.b * 0.55, c.a)
-				mat.roughness = 0.85
-				mi.set_surface_override_material(i, mat)
-
-
-func _measure_span(root: Node3D) -> float:
-	var total := AABB()
-	var first := true
-	for child in root.find_children("*", "MeshInstance3D", true, false):
-		var mi := child as MeshInstance3D
-		if mi == null:
-			continue
-		var xf: Transform3D = root.transform.affine_inverse() * mi.global_transform
-		var box: AABB = xf * mi.get_aabb()
-		if first:
-			total = box
-			first = false
-		else:
-			total = total.merge(box)
-	if first:
-		return 1.0
-	return maxf(total.size.x, maxf(total.size.y, total.size.z))
-
-
-## Slides the armature so the right hand bone lands exactly on the weapon grip.
-func _place_hands_on_grip() -> void:
+## Scales the armature so each arm is just long enough to reach from its
+## shoulder to the hand position on the weapon, then puts the shoulders where a
+## shooter's shoulders would be: below and behind the camera.
+func _place_arms_on_weapon() -> void:
 	if _skeleton == null or _arms_instance == null:
 		return
-	if _right_hand_bone < 0:
-		_arms_instance.position = MOUNT_POSITION + Vector3(-0.05, -0.02, 0.1)
+	if _right_shoulder_bone < 0 or _right_hand_bone < 0:
+		_arms_instance.position = SHOULDER_RIGHT
 		return
-	var hand_world: Vector3 = _skeleton.global_transform * _skeleton.get_bone_global_rest(_right_hand_bone).origin
-	var hand_local: Vector3 = arms_anchor.global_transform.affine_inverse() * hand_world
-	var grip := MOUNT_POSITION + Vector3(0.0, -0.02, 0.14)
-	_arms_instance.position += grip - hand_local
+	var shoulder_rest: Vector3 = _skeleton.get_bone_global_rest(_right_shoulder_bone).origin
+	var hand_rest: Vector3 = _skeleton.get_bone_global_rest(_right_hand_bone).origin
+	var raw_arm: float = maxf(shoulder_rest.distance_to(hand_rest), 0.0001)
+	var reach: float = SHOULDER_RIGHT.distance_to(grip_position())
+	var scale_factor: float = reach / raw_arm
+	_arms_instance.scale = Vector3.ONE * scale_factor
+	_arms_instance.position = Vector3.ZERO
+	# Measure where the shoulder actually sits, then slide it onto SHOULDER_RIGHT.
+	var shoulder_now: Vector3 = arms_anchor.global_transform.affine_inverse() * (_skeleton.global_transform * shoulder_rest)
+	_arms_instance.position = SHOULDER_RIGHT - shoulder_now
+
+
+
+## Rotates each upper arm so its hand lands on the grip / foregrip.
+func _aim_arms() -> void:
+	_aim_arm(_right_shoulder_bone, _right_hand_bone, grip_position())
+	_aim_arm(_left_shoulder_bone, _left_hand_bone, foregrip_position())
+	if not _aim_reported and _skeleton != null and _right_hand_bone >= 0:
+		_aim_reported = true
+		var rh: Vector3 = arms_anchor.global_transform.affine_inverse() * (_skeleton.global_transform * _skeleton.get_bone_global_pose(_right_hand_bone).origin)
+		var lh: Vector3 = arms_anchor.global_transform.affine_inverse() * (_skeleton.global_transform * _skeleton.get_bone_global_pose(_left_hand_bone).origin)
+		print("[aim] right hand=", rh, " target=", grip_position(), " | left hand=", lh, " target=", foregrip_position())
+
+
+func _aim_arm(shoulder_bone: int, hand_bone: int, target_rig_space: Vector3) -> void:
+	if _skeleton == null or shoulder_bone < 0 or hand_bone < 0:
+		return
+	var rest: Transform3D = _skeleton.get_bone_global_rest(shoulder_bone)
+	var shoulder: Vector3 = rest.origin
+	var target_world: Vector3 = arms_anchor.global_transform * target_rig_space
+	var target: Vector3 = _skeleton.global_transform.affine_inverse() * target_world
+	var q_rest: Quaternion = rest.basis.get_rotation_quaternion()
+	var pose: Quaternion = _skeleton.get_bone_pose_rotation(shoulder_bone)
+	# The rest orientation of the chain is not axis aligned, so solve it
+	# numerically: measure where the hand actually is, rotate towards the target,
+	# and repeat until it lands.
+	for _i in 6:
+		var hand_now: Vector3 = _skeleton.get_bone_global_pose(hand_bone).origin
+		var from_dir: Vector3 = (hand_now - shoulder).normalized()
+		var to_dir: Vector3 = (target - shoulder).normalized()
+		if from_dir.is_zero_approx() or to_dir.is_zero_approx():
+			break
+		if from_dir.dot(to_dir) > 0.9995:
+			break
+		var q_world := Quaternion(from_dir, to_dir)
+		pose = pose * (q_rest.inverse() * q_world * q_rest)
+		_skeleton.set_bone_pose_rotation(shoulder_bone, pose)
+
+
+func grip_position() -> Vector3:
+	return MOUNT_POSITION + Vector3(0.0, -0.03, 0.12)
+
+
+func foregrip_position() -> Vector3:
+	return MOUNT_POSITION + Vector3(0.0, -0.02, -_weapon_length * 0.30)
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:
@@ -184,16 +203,22 @@ func _bones_matching(prefixes: Array) -> Array[int]:
 	return out
 
 
-## Rotates the upper arm bones so both hands close around the weapon.
-func _pose_arms() -> void:
-	if _skeleton == null:
+## The source arms are lit for a studio; tone them down for the viewmodel.
+func _darken_arm_materials() -> void:
+	if _arms_instance == null:
 		return
-	for i in _right_arm_bones:
-		var rest_basis := _skeleton.get_bone_rest(i).basis
-		_skeleton.set_bone_pose_rotation(i, Quaternion(Vector3(0, 1, 0), deg_to_rad(-58.0)) * rest_basis.get_rotation_quaternion())
-	for i in _left_arm_bones:
-		var rest_basis := _skeleton.get_bone_rest(i).basis
-		_skeleton.set_bone_pose_rotation(i, Quaternion(Vector3(0, 1, 0), deg_to_rad(58.0)) * rest_basis.get_rotation_quaternion())
+	for child in _arms_instance.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var source := mi.mesh.surface_get_material(i)
+			if source is StandardMaterial3D:
+				var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var c := mat.albedo_color
+				mat.albedo_color = Color(c.r * 0.62, c.g * 0.58, c.b * 0.55, c.a)
+				mat.roughness = 0.85
+				mi.set_surface_override_material(i, mat)
 
 
 # ----------------------------------------------------------------- weapon --
@@ -220,6 +245,9 @@ func load_weapon(weapon: WeaponResource) -> void:
 
 	var target_length: float = float(TARGET_LENGTH.get(weapon.category, 0.6))
 	_weapon_length = _fit_mesh(_weapon_root, mesh, target_length)
+	if _skeleton != null:
+		_place_arms_on_weapon()
+		_aim_arms()
 	_rebuild_attachments()
 	weapon_loaded.emit(weapon)
 
@@ -361,10 +389,9 @@ func _process(delta: float) -> void:
 	weapon_mount.rotation_degrees = MOUNT_ROTATION_DEG + breath_rot + _recoil_rot \
 		+ Vector3(0.0, 0.0, _reload_roll) + Vector3(_reload_tilt, 0.0, 0.0)
 
-	if _arms_instance != null:
-		_arms_instance.position = _arms_instance.position.lerp(
-			_arms_rest_position() + breath_offset * 0.6 + _recoil * 0.85,
-			clampf(delta * 12.0, 0.0, 1.0))
+	if _arms_instance != null and _skeleton != null:
+		# The hands ride with the weapon: re-aim every frame from the new grip.
+		_aim_arms()
 
 	if _muzzle_flash_timer > 0.0:
 		_muzzle_flash_timer -= delta
